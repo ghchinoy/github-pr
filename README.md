@@ -1,76 +1,54 @@
-# Github PR
+# github-pr
 
-Determine how many PRs are open per user per project
+> [!NOTE]
+> **Archived:** This repository was a May 2018 design stub for counting open pull requests per user across a GitHub organization. It was never implemented and is now archived because its core functionality is superseded by the official [GitHub CLI (`gh`)](https://cli.github.com/) and GitHub's GraphQL API.
 
-Aaron Fullerton said he had a lot of github PRs open and was somewhat overwhelmed 05/03/2018
+## Original Goal
 
+Determine how many pull requests are open per user and per repository across an organization, along with review load and basic PR statistics.
 
-* Get repos `/orgs/:owner/repos`
-  * should get the links response header for pagination and combine all responses
-* Get pull requests per repo `/repos/:owner/:repo/pulls`
-  * should be done in a goroutine
-* Pulls will show assignees, but doesn't show total reviewers, that has to be compiled from, get `/repos/:owner/:repo/pulls/:number/reviews`
-  * should be done in a goroutine
+## Modern `gh` CLI Equivalents
 
+### Open PRs assigned to you or requesting your review
 
----
+```bash
+# Open PRs assigned to you in an organization
+gh search prs --owner <org> --state open --assignee @me --json repository,number,title,url
 
-Would love to have a Github OAuth app that shows 
-
-[ My stats - open PRs assigned to me across x number of repos ]
-
-[ repos table that sorts number of PRs assigned to a person by repo ]
-
----
-
-Then, once we have that sort of "my load / other people's load" view of PRs, more stats, which can be done on closed PRs
-
-* how often do PRs occur
-   * how often does user X make a PR
-* how long does a PR stay open?
-   * What user has the most comments on a PR?
-* most frequently requested reviewer
-* user with most comments on PRs
-
-https://github.com/sportngin/hubstats
-
-* developer count (users that commit PRs)
-* reviewers count (users that review)
-* comments count (total number of comments across all PRs)
-* PRs merged count (total number of PRs merged)
-* PRs per developer
-* Avg Additions per PR
-* Avg Deletions per PR
-* Net total Additions
-
-https://github.com/xiongchiamiov/github-pr-stats
-https://github.com/interviewstreet/pr-stats
-https://developer.github.com/v3/repos/statistics/
-https://github.com/dazz/repo-pr-stats
-
---
-
-
-V3 - current
-```
-Accept: application/vnd.github.v3+json
+# Open PRs requesting your review in an organization
+gh search prs --owner <org> --state open --review-requested @me --json repository,number,title,url
 ```
 
-V4 - graphql, future
-```
-Accept: application/vnd.github.jean-grey-preview+json
-```
+### Count open PRs per repository for a user
 
-curl -i https://api.github.com/users/octocat/orgs
-
-OAuth Token in Heaer
-
-```
-curl -H "Authorization: token OAUTH-TOKEN" https://api.github.com
+```bash
+gh search prs --owner <org> --state open --assignee <user> --limit 1000 --json repository \
+  --jq 'group_by(.repository.nameWithOwner) | map({repo: .[0].repository.nameWithOwner, count: length}) | sort_by(-.count)'
 ```
 
-OAuth Key / Secret
+### Org-wide PR & review queries (GraphQL)
 
+Use `gh api graphql --paginate` instead of manual REST `Link`-header pagination and per-PR review fan-out:
+
+```bash
+gh api graphql --paginate -f org='<org>' -f query='
+  query($org: String!, $endCursor: String) {
+    organization(login: $org) {
+      repositories(first: 50, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          nameWithOwner
+          pullRequests(states: OPEN) { totalCount }
+        }
+      }
+    }
+  }'
 ```
-curl 'https://api.github.com/users/whatever?client_id=xxxx&client_secret=yyyy'
+
+### Interactive PR & review dashboard
+
+For a live terminal dashboard of open PRs and review requests, see the [`gh-dash`](https://github.com/dlvhdr/gh-dash) extension:
+
+```bash
+gh extension install dlvhdr/gh-dash
 ```
